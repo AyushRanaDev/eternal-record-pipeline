@@ -8,3 +8,6 @@ edge-tts==6.1.11
 google-api-python-client==2.118.0
 google-auth-oauthlib==1.2.0
 gTTS
+beautifulsoup4==4.12.3
+lxml==5.2.1
+wikipedia==1.4.0

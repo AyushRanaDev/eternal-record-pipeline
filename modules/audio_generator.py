@@ -89,12 +89,20 @@ def generate_audio(date_str, force=False):
             return False
             
         logging.info(f"Fallback to most recent folder: {recent_date}")
-        output_dir = os.path.join("output", recent_date)
-        script_path = os.path.join(output_dir, "script_english.txt")
+        fallback_dir = os.path.join("output", recent_date)
+        fallback_script = os.path.join(fallback_dir, "script_english.txt")
+        fallback_metadata = os.path.join(fallback_dir, "metadata.json")
         
-        if not os.path.exists(script_path):
-            logging.error(f"Fallback failed. Script not found in {output_dir}.")
+        if not os.path.exists(fallback_script):
+            logging.error(f"Fallback failed. Script not found in {fallback_dir}.")
             return False
+            
+        import shutil
+        os.makedirs(output_dir, exist_ok=True)
+        shutil.copy2(fallback_script, script_path)
+        if os.path.exists(fallback_metadata):
+            shutil.copy2(fallback_metadata, os.path.join(output_dir, "metadata.json"))
+        logging.info(f"Copied script and metadata from {recent_date} to {date_str}")
             
     final_audio_path = os.path.join(output_dir, "audio.mp3")
     srt_path = os.path.join(output_dir, "subtitles.srt")

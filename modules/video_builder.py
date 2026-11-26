@@ -23,138 +23,25 @@ from moviepy.editor import AudioFileClip, ImageClip, concatenate_videoclips, Com
 import moviepy.audio.fx.all as afx
 
 
-def download_images(title, tradition, sin_tag, save_dir, count=8):
+def download_images(leader, keyword, theme, era, save_dir, count=12):
     """
-    Priority 1: Wikipedia Page Images (up to 4)
-    Priority 2: Wikimedia Commons Search (historical artwork)
-    Priority 3: Unsplash Story Title Keywords
-    Priority 4: Fallback (Tradition/Sin theme)
+    Slot 1: Wikipedia Page Images (1 image)
+    Slots 2-4: Unsplash Real Photos (3 images)
+    Slots 5-7: Unsplash Theme/Era (3 images)
+    Slots 8-10: Wikimedia Commons Artwork (3 images)
+    Fallback: Unsplash Cinematic (to fill up to count)
     """
     downloaded_paths = []
     
-    # --- ART STYLE MAPPING ---
-    style_keywords = ""
-    lower_tradition = tradition.lower().strip()
-    if any(x in lower_tradition for x in ["mahabharata", "ramayana", "purana", "veda", "bhagavad gita", "upanishad", "hindu"]):
-        style_keywords = "Indian Miniature Painting Pahari Kangra Basohli Art or Art related to the Stories Script"
-    elif any(x in lower_tradition for x in ["greek", "olympus"]):
-        style_keywords = "Ancient Greek Painting Art andancient  structures and art realted to the story "
-    elif any(x in lower_tradition for x in ["roman", "classical"]):
-        style_keywords = "Roman Fresco Pompeii Art Classical Sculpture and Roman painting structures or art related to the story"
-    elif any(x in lower_tradition for x in ["norse", "viking", "odin"]):
-        style_keywords = "Norse Wood Carving Viking Age Illustration or art related to the story"
-    elif "bible" in lower_tradition or "testament" in lower_tradition:
-        style_keywords = "Renaissance Biblical Art Classic Illustration or  museums art related to story and theme and structures"
-
-    query = f"{title} {tradition} {style_keywords}".strip()
-    
     headers = {"User-Agent": "EternalRecord/1.0 (ranaayush6983@gmail.com)"}
     
-    # --- Priority 1: Wikipedia API (Story specific artwork) ---
-    try:
-        search_url = "https://en.wikipedia.org/w/api.php"
-        search_params = {
-            "action": "query",
-            "list": "search",
-            "srsearch": query,
-            "format": "json",
-            "origin": "*"
-        }
-        res = requests.get(search_url, params=search_params, headers=headers, timeout=10)
-        if res.status_code == 200:
-            search_results = res.json().get("query", {}).get("search", [])
-            if search_results:
-                page_title = search_results[0]["title"]
-                logging.info(f"Priority 1: Wikipedia page found: '{page_title}'")
-                
-                img_query_params = {
-                    "action": "query",
-                    "titles": page_title,
-                    "generator": "images",
-                    "gimlmt": 12,
-                    "prop": "imageinfo",
-                    "iiprop": "url",
-                    "format": "json",
-                    "origin": "*"
-                }
-                img_res = requests.get(search_url, params=img_query_params, headers=headers, timeout=10)
-                if img_res.status_code == 200:
-                    pages = img_res.json().get("query", {}).get("pages", {})
-                    wiki_imgs = []
-                    for page_id, page_data in pages.items():
-                        img_info = page_data.get("imageinfo", [{}])[0]
-                        img_url = img_info.get("url")
-                        if img_url:
-                            ext = img_url.split(".")[-1].lower()
-                            if ext in ["jpg", "jpeg", "png"] and "icon" not in img_url.lower() and "logo" not in img_url.lower():
-                                wiki_imgs.append(img_url)
-                    
-                    for i, img_url in enumerate(wiki_imgs[:4]):
-                        try:
-                            img_data = requests.get(img_url, headers=headers, timeout=15).content
-                            save_path = os.path.join(save_dir, f"wiki_{len(downloaded_paths)}.jpg")
-                            with open(save_path, "wb") as f:
-                                f.write(img_data)
-                            downloaded_paths.append(save_path)
-                            if len(downloaded_paths) >= count: break
-                        except: continue
-                    if wiki_imgs:
-                        logging.info(f"Priority 1: Downloaded {len(downloaded_paths)} images from Wikipedia.")
-    except Exception as e:
-        logging.warning(f"Priority 1 (Wikipedia) failed: {e}")
-
-    if len(downloaded_paths) >= count: return downloaded_paths
-
-    # --- Priority 2: Wikimedia Commons Search ---
-    try:
-        commons_url = "https://commons.wikimedia.org/w/api.php"
-        commons_params = {
-            "action": "query",
-            "generator": "search",
-            "gsrsearch": query,
-            "gsrnamespace": 6,
-            "prop": "imageinfo",
-            "iiprop": "url",
-            "gsrlimit": 10,
-            "format": "json",
-            "origin": "*"
-        }
-        res = requests.get(commons_url, params=commons_params, headers=headers, timeout=10)
-        if res.status_code == 200:
-            pages = res.json().get("query", {}).get("pages", {})
-            found_commons = 0
-            for page_id, page_data in pages.items():
-                img_info = page_data.get("imageinfo", [{}])[0]
-                img_url = img_info.get("url")
-                if img_url:
-                    try:
-                        ext = img_url.split(".")[-1].lower()
-                        if ext not in ["jpg", "jpeg", "png"]: continue
-                        img_data = requests.get(img_url, headers=headers, timeout=15).content
-                        save_path = os.path.join(save_dir, f"commons_{len(downloaded_paths)}.jpg")
-                        with open(save_path, "wb") as f:
-                            f.write(img_data)
-                        downloaded_paths.append(save_path)
-                        found_commons += 1
-                        if len(downloaded_paths) >= count: break
-                    except: continue
-            if found_commons > 0:
-                logging.info(f"Priority 2: Downloaded {found_commons} images from Wikimedia Commons. Total now: {len(downloaded_paths)}")
-    except Exception as e:
-
-        logging.warning(f"Priority 2 (Commons) failed: {e}")
-
-    if len(downloaded_paths) >= count: return downloaded_paths
-
-    # --- Priority 3: Unsplash with specific keywords ---
+    # Helpers
     api_key = os.getenv("UNSPLASH_API_KEY")
-    if api_key:
-        title_keywords = " ".join(title.split()[:3])
-        unsplash_query = f"{title_keywords} {tradition} {style_keywords}".strip()
-        logging.info(f"Priority 3: Querying Unsplash with '{unsplash_query}'")
+    def fetch_unsplash(query, max_items, prefix):
+        if not api_key or max_items <= 0: return 0
         url = "https://api.unsplash.com/photos/random"
-        params = {"query": unsplash_query, "orientation": "portrait",
-                  "count": count - len(downloaded_paths), "client_id": api_key}
+        params = {"query": query, "orientation": "portrait", "count": max_items, "client_id": api_key}
+        added = 0
         try:
             res = requests.get(url, params=params, timeout=15)
             if res.status_code == 200:
@@ -162,62 +49,112 @@ def download_images(title, tradition, sin_tag, save_dir, count=8):
                 if isinstance(photos, list):
                     for photo in photos:
                         img_url = photo["urls"]["regular"]
-                        save_path = os.path.join(save_dir, f"unsplash_p3_{len(downloaded_paths)}.jpg")
+                        save_path = os.path.join(save_dir, f"{prefix}_{len(downloaded_paths)}.jpg")
                         with open(save_path, "wb") as f:
                             f.write(requests.get(img_url, timeout=15).content)
                         downloaded_paths.append(save_path)
-                    logging.info(f"Priority 3: Downloaded images from Unsplash Keywords. Total now: {len(downloaded_paths)}")
+                        added += 1
+                        if added >= max_items: break
         except Exception as e:
-            logging.warning(f"Priority 3 (Unsplash Keywords) failed: {e}")
+            logging.warning(f"Unsplash '{query}' failed: {e}")
+        return added
 
-    if len(downloaded_paths) >= count: return downloaded_paths
+    wiki_query = f"{leader}".strip()
 
-    # --- Priority 4: Tradition/Sin theme Fallback ---
-    tradition_queries = {
-        "mahabharata":   "Indian Miniature Painting Mahabharata Kurukshetra Warrior", 
-        "ramayana":      "Indian Miniature Painting Ramayana Temple Ancient India",
-        "greek":         "Ancient Greek Mythology Vase Painting Olympian God", 
-        "roman":         "Ancient Roman Fresco Classical Sculpture",
-        "bible":         "Renaissance Biblical Painting Classical Art", 
-        "upanishad":     "Cosmos Cosmic Indian Art Meditation",
-        "upanishads":    "Cosmos Cosmic Indian Art Meditation", 
-        "rigveda":       "Sacred Ritual Fire Ancient Indian Art",
-        "yajurveda":     "Sacred Ritual Ancient India Art", 
-        "atharvaveda":   "Mystical Ancient Indian Tantra Art",
-        "samaveda":      "Sacred Chant Indian Art Ancient", 
-        "garuda purana": "Cosmology Afterlife Indian Miniature Painting",
-        "norse":         "Norse Wood Carving Viking Age Illustration Mythology", 
-        "king":          "Medieval Illustration Manuscript Throne",
-    }
-    sin_queries = {
-        "pride": "golden crown glory", "wrath": "storm fire dramatic",
-        "envy": "shadow dark mirror", "greed": "gold treasure ancient",
-        "lust": "rose petals dramatic", "sloth": "misty abandoned ruins",
-        "gluttony": "feast abundance ancient",
-    }
+    # --- Slot 1: Wikipedia API (1 Image) ---
+    req_wiki = 1
+    added_wiki = 0
+    try:
+        search_url = "https://en.wikipedia.org/w/api.php"
+        search_params = {
+            "action": "query", "list": "search", "srsearch": wiki_query,
+            "format": "json", "origin": "*"
+        }
+        res = requests.get(search_url, params=search_params, headers=headers, timeout=10)
+        if res.status_code == 200:
+            search_results = res.json().get("query", {}).get("search", [])
+            if search_results:
+                page_title = search_results[0]["title"]
+                logging.info(f"Slot 1: Wikipedia page found: '{page_title}'")
+                
+                img_query_params = {
+                    "action": "query", "titles": page_title, "generator": "images",
+                    "gimlmt": 12, "prop": "imageinfo", "iiprop": "url",
+                    "format": "json", "origin": "*"
+                }
+                img_res = requests.get(search_url, params=img_query_params, headers=headers, timeout=10)
+                if img_res.status_code == 200:
+                    pages = img_res.json().get("query", {}).get("pages", {})
+                    for page_id, page_data in pages.items():
+                        if added_wiki >= req_wiki: break
+                        img_info = page_data.get("imageinfo", [{}])[0]
+                        img_url = img_info.get("url")
+                        if img_url:
+                            ext = img_url.split(".")[-1].lower()
+                            if ext in ["jpg", "jpeg", "png"] and "icon" not in img_url.lower() and "logo" not in img_url.lower():
+                                try:
+                                    img_data = requests.get(img_url, headers=headers, timeout=15).content
+                                    save_path = os.path.join(save_dir, f"wiki_{len(downloaded_paths)}.jpg")
+                                    with open(save_path, "wb") as f:
+                                        f.write(img_data)
+                                    downloaded_paths.append(save_path)
+                                    added_wiki += 1
+                                except: continue
+                    if added_wiki > 0:
+                        logging.info(f"Slot 1: Downloaded 1 image from Wikipedia.")
+    except Exception as e:
+        logging.warning(f"Slot 1 (Wikipedia) failed: {e}")
 
-    trad_phrase = tradition_queries.get(tradition.lower().strip(), "ancient mythology")
-    sin_phrase  = sin_queries.get(sin_tag.lower().strip(), "dramatic cinematic")
+    # --- Slots 2-4: Unsplash Portrait (3 Images) ---
+    req_portrait = 3
+    portrait_query = f"{leader} historical portrait painting"
+    logging.info(f"Slots 2-4: Querying Unsplash '{portrait_query}'")
+    added_portrait = fetch_unsplash(portrait_query, req_portrait, "unsplash_portrait")
+    
+    # --- Slots 5-7: Unsplash Era (3 Images) ---
+    req_era = 3
+    era_query = f"{keyword} ancient {era} cinematic"
+    logging.info(f"Slots 5-7: Querying Unsplash '{era_query}'")
+    added_era = fetch_unsplash(era_query, req_era, "unsplash_era")
 
-    query_attempts = [f"{trad_phrase} {sin_phrase}", trad_phrase, sin_phrase, "ancient mythology dramatic"]
+    # --- Slots 8-10: Wikimedia Commons Artwork (3 Images) ---
+    commons_query = f"{leader} painting statue"
+    req_commons = 3
+    added_commons = 0
+    try:
+        commons_url = "https://commons.wikimedia.org/w/api.php"
+        commons_params = {
+            "action": "query", "generator": "search", "gsrsearch": commons_query,
+            "gsrnamespace": 6, "prop": "imageinfo", "iiprop": "url",
+            "gsrlimit": 10, "format": "json", "origin": "*"
+        }
+        res = requests.get(commons_url, params=commons_params, headers=headers, timeout=10)
+        if res.status_code == 200:
+            pages = res.json().get("query", {}).get("pages", {})
+            for page_id, page_data in pages.items():
+                if added_commons >= req_commons: break
+                img_info = page_data.get("imageinfo", [{}])[0]
+                img_url = img_info.get("url")
+                if img_url:
+                    ext = img_url.split(".")[-1].lower()
+                    if ext not in ["jpg", "jpeg", "png"]: continue
+                    try:
+                        img_data = requests.get(img_url, headers=headers, timeout=15).content
+                        save_path = os.path.join(save_dir, f"commons_{len(downloaded_paths)}.jpg")
+                        with open(save_path, "wb") as f:
+                            f.write(img_data)
+                        downloaded_paths.append(save_path)
+                        added_commons += 1
+                    except: continue
+            if added_commons > 0:
+                logging.info(f"Slots 8-10: Downloaded {added_commons} images from Wikimedia Commons.")
+    except Exception as e:
+        logging.warning(f"Slots 8-10 (Commons) failed: {e}")
 
-    if api_key:
-        for q in query_attempts:
-            if len(downloaded_paths) >= count: break
-            logging.info(f"Priority 4: Fallback querying Unsplash: '{q}'")
-            params = {"query": q, "orientation": "portrait", "count": count - len(downloaded_paths), "client_id": api_key}
-            try:
-                res = requests.get(url, params=params, timeout=15)
-                if res.status_code == 200:
-                    photos = res.json()
-                    if isinstance(photos, list):
-                        for photo in photos:
-                            img_url = photo["urls"]["regular"]
-                            save_path = os.path.join(save_dir, f"unsplash_p4_{len(downloaded_paths)}.jpg")
-                            with open(save_path, "wb") as f:
-                                f.write(requests.get(img_url, timeout=15).content)
-                            downloaded_paths.append(save_path)
-            except: continue
+    # --- Fallback: Unsplash Thematic Mood Photos ---
+    while len(downloaded_paths) < count and api_key:
+        added = fetch_unsplash("historical cinematic landscape", count - len(downloaded_paths), "unsplash_fallback")
+        if added == 0: break
 
     return downloaded_paths
 
@@ -415,10 +352,12 @@ def build_video(date_str, force=False):
         meta = json.load(f)
         
     title_text = meta.get('title', 'Historical Legend')
-    tradition = meta.get('tradition', '')
-    sin_tag = meta.get('sin_tag', '')
+    leader = meta.get('leader', title_text.split(" - ")[0])
+    keyword = meta.get('keyword', 'history')
+    theme = meta.get('theme', 'Resilience')
+    era = meta.get('era', 'ancient')
 
-    img_paths = download_images(title_text, tradition, sin_tag, output_dir, count=8)
+    img_paths = download_images(leader, keyword, theme, era, output_dir, count=12)
     if not img_paths:
         logging.error("UNSPLASH_API_KEY missing or quota exceeded — using gradient fallback.")
         dumb_img = os.path.join(output_dir, "unsplash_0.jpg")
